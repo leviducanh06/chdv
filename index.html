@@ -7,11 +7,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kho phòng">
 <title>Kho phòng cho thuê</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main>
-<section id="list">
+<form id="login" hidden><h1>Đăng nhập</h1><label>Email<input id="em" type="email" autocomplete="username" required></label><label>Mật khẩu<input id="pw" type="password" autocomplete="current-password" required></label><button class="pri" style="width:100%">Đăng nhập</button></form>
+<section id="list" hidden>
  <h1>Kho phòng cho thuê</h1>
  <div class="row"><input id="q" type="search" placeholder="Tìm địa chỉ hoặc mã nguồn" aria-label="Tìm"></div>
  <div class="row"><select id="fd" aria-label="Quận"></select><select id="ft" aria-label="Loại phòng"></select></div>
@@ -19,7 +20,7 @@
  <div class="row"><span class="mute" id="count">Đang tải…</span><button id="csv" style="flex:none" hidden>Xuất file Excel (CSV)</button></div>
  <div id="cards"></div>
  <div id="more" class="row" style="margin-top:12px"><button type="button">Xem thêm</button></div>
- <p class="row"><button id="backup" type="button">Sao lưu dữ liệu</button><button id="restore" type="button">Khôi phục</button></p>
+ <p class="row"><button id="backup" type="button">Sao lưu dữ liệu</button><button id="restore" type="button">Khôi phục</button><button id="out" type="button">Đăng xuất</button></p>
  <input id="rfile" type="file" accept=".json,application/json" hidden>
  <button id="add" class="pri" hidden>+ Thêm phòng</button>
 </section>
@@ -27,6 +28,7 @@
 <form id="form" hidden></form>
 <div id="msg" role="status" hidden><span></span></div>
 </main>
-<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
