@@ -1,10 +1,11 @@
 const D=["Ba Đình","Hoàn Kiếm","Tây Hồ","Long Biên","Cầu Giấy","Đống Đa","Hai Bà Trưng","Hoàng Mai","Thanh Xuân","Nam Từ Liêm","Bắc Từ Liêm","Hà Đông","Không xác định"];
 const T=["Studio","1n1k","2n1k","3n1k","gác xép","1n1b","Khác"];
-const F=[["name","Tên phòng"],["addr","Địa chỉ đầy đủ"],["district","Quận",D],["type","Loại căn hộ",T],["area","Diện tích (m²)","num"],["price","Giá phòng (VND/tháng)","num"],["furniture","Nội thất"],["service","Dịch vụ","long"],["fee","Hoa hồng"],["note","Lưu ý","long"],["phone","Số điện thoại chủ nhà","tel"],["code","Mã nguồn"]];
+const F=[["name","Tên phòng"],["addr","Địa chỉ đầy đủ"],["district","Quận",D],["type","Loại căn hộ",T],["area","Diện tích (m²)","num"],["price","Giá phòng (VND/tháng)","num"],["usd","Giá phòng (USD/tháng)","num"],["free","Ngày trống (Now hoặc ngày)"],["desc","Mô tả","long"],["link","Link ảnh Drive"],["furniture","Nội thất"],["service","Dịch vụ","long"],["fee","Hoa hồng"],["note","Lưu ý","long"],["phone","Số điện thoại chủ nhà","tel"],["code","Mã nguồn"]];
 const $=i=>document.getElementById(i);
 let db,assets,dl,rooms=[],cur=null,photos=[],busy=0;
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e};
 const money=n=>n?Number(n).toLocaleString("vi-VN"):"Chưa có giá";
+const priceText=r=>r.usd?"$"+r.usd:money(r.price);
 const urls={};const src=id=>urls[id]||"";
 let timer;function say(t){$("msg").firstChild.textContent=t;$("msg").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("msg").hidden=true,3500)}
 function show(id){for(const s of["login","list","detail","form"])$(s).hidden=s!==id;scrollTo(0,0)}
@@ -13,7 +14,7 @@ for(const[id,all,items]of[["fd","Tất cả quận",D],["ft","Mọi loại phòn
 
 function filtered(){
  const q=$("q").value.trim().toLowerCase(),a=parseFloat($("min").value.replace(",",".")),b=parseFloat($("max").value.replace(",","."));
- return rooms.filter(r=>(!q||[r.addr,r.code,r.name].join(" ").toLowerCase().includes(q))&&(!$("fd").value||r.district===$("fd").value)&&(!$("ft").value||r.type===$("ft").value)&&!(r.price<a*1e6)&&!(r.price>b*1e6));
+ return rooms.filter(r=>(!q||[r.addr,r.code,r.name].join(" ").toLowerCase().includes(q))&&(!$("fd").value||r.district===$("fd").value)&&(!$("ft").value||r.type===$("ft").value)&&(isNaN(a)&&isNaN(b)||(r.price>0&&!(r.price<a*1e6)&&!(r.price>b*1e6))));
 }
 let limit=20;
 function render(){
@@ -28,7 +29,8 @@ function render(){
     p[0]?pic(p[0],""):el("div",{className:"ph"}),
     el("div",{},
      el("div",{className:"mute",textContent:[r.type,r.area&&r.area+" m²",r.name&&"P."+r.name].filter(Boolean).join(" · ")}),
-     el("div",{className:"price",textContent:money(r.price)}),
+     el("div",{className:"price",textContent:priceText(r)}),
+     r.free&&el("div",{textContent:"Trống: "+r.free}),
      el("div",{textContent:r.fee||""}),
      el("div",{textContent:[r.district,r.code].filter(Boolean).join(" - ")}),
      el("div",{className:"mute",textContent:p.length+" ảnh"}))));
@@ -42,13 +44,29 @@ async function save(filename,data){
  if(!dl)return say("Chế độ xem này không tải tệp được. Hãy nhấn giữ vào ảnh để lưu.");
  try{await dl.save({filename,data})}catch(e){say("Chưa lưu được tệp. Bạn có thể nhấn giữ vào ảnh để lưu.")}
 }
+const blobs=new Map();
+function getBlob(id){
+ if(!blobs.has(id))blobs.set(id,(async()=>{await sign([id]);const res=await fetch(src(id));if(!res.ok)throw 0;return res.blob()})().catch(e=>{blobs.delete(id);throw e}));
+ return blobs.get(id);
+}
+const fileName=(r,i)=>(r.code||"phong")+"-"+(r.name||"")+"-"+(i+1)+".jpg";
 async function savePhoto(id,i,r){
- try{await sign([id]);const res=await fetch(src(id));if(!res.ok)throw 0;await save((r.code||"phong")+"-"+(r.name||"")+"-"+(i+1)+".jpg",await res.blob())}catch(e){say("Không tải được ảnh.")}
+ try{await save(fileName(r,i),await getBlob(id))}catch(e){say("Không tải được ảnh.")}
+}
+async function saveAll(r){
+ say("Đang chuẩn bị ảnh…");
+ let files;
+ try{files=await Promise.all(r.photos.map(async(id,i)=>new File([await getBlob(id)],fileName(r,i),{type:"image/jpeg"})))}catch(e){return say("Không tải được ảnh.")}
+ if(navigator.canShare?.({files})){
+  try{await navigator.share({files})}catch(e){if(e.name!=="AbortError")say("Bấm “Lưu tất cả ảnh” lần nữa.")}
+  return;
+ }
+ for(const[i,f]of files.entries())await save(fileName(r,i),f);
 }
 function open(id){
  const r=rooms.find(x=>x.id===id);if(!r)return show("list");cur=id;
  const dlist=el("dl");
- for(const[k,label]of F){if(!r[k])continue;dlist.append(el("dt",{textContent:label}),el("dd",{},k==="price"?money(r[k])+" VND/tháng":k==="phone"?el("a",{href:"tel:"+String(r[k]).replace(/[^\d+]/g,""),textContent:r[k]}):String(r[k])))}
+ for(const[k,label]of F){if(!r[k])continue;dlist.append(el("dt",{textContent:label}),el("dd",{},k==="price"?money(r[k])+" VND/tháng":k==="usd"?"$"+r[k]+"/tháng":k==="link"&&/^https:\/\//.test(r[k])?el("a",{href:r[k],target:"_blank",rel:"noopener",textContent:"Mở thư mục ảnh"}):k==="phone"?el("a",{href:"tel:"+String(r[k]).replace(/[^\d+]/g,""),textContent:r[k]}):String(r[k])))}
  let sure=false;
  const del=el("button",{textContent:"Xóa phòng",onclick:async()=>{
   if(!sure){sure=true;del.textContent="Bấm lần nữa để xóa";return}
@@ -62,17 +80,22 @@ function open(id){
   el("div",{className:"thumbs"},...(r.photos||[]).map((p,i)=>el("figure",{},pic(p,"Ảnh "+(i+1)),el("button",{textContent:"Lưu ảnh",onclick:()=>savePhoto(p,i,r)})))),
   el("div",{className:"card"},dlist),
   el("div",{className:"row",style:"margin-top:12px"},el("button",{className:"pri",textContent:"Sao chép tin gửi khách",onclick:async()=>{
-   const text=[["Loại phòng",r.type],["Diện tích",r.area&&r.area+" m²"],["Khu vực",r.district],["Giá",r.price&&money(r.price)+" VND/tháng"],["Nội thất",r.furniture],["Dịch vụ",r.service]].filter(x=>x[1]).map(x=>x[0]+": "+x[1]).join("\n");
+   const text=[["Loại phòng",r.type],["Diện tích",r.area&&r.area+" m²"],["Khu vực",r.district],["Giá",(r.usd||r.price)&&priceText(r)+(r.usd?"/tháng":" VND/tháng")],["Trống từ",r.free],["Mô tả",r.desc],["Nội thất",r.furniture],["Dịch vụ",r.service]].filter(x=>x[1]).map(x=>x[0]+": "+x[1]).join("\n");
    try{await navigator.clipboard.writeText(text);say("Đã sao chép (không kèm số chủ nhà, hoa hồng).")}catch(e){say("Máy không cho sao chép.")}
   }}),del));
  show("detail");
  fill($("detail"));
+ blobs.clear();
+ if(r.photos?.length){
+  $("detail").querySelector(".thumbs").before(el("button",{type:"button",className:"pri",style:"width:100%;margin-bottom:8px",textContent:"Lưu tất cả ảnh ("+r.photos.length+")",onclick:()=>saveAll(r)}));
+  r.photos.forEach(p=>getBlob(p).catch(()=>{}));
+ }
  $("detail").querySelectorAll("figure img").forEach((img,i)=>img.onclick=async()=>{const full=r.photos[i];await sign([full]);const v=el("div",{style:"position:fixed;inset:0;background:#000e;display:flex;align-items:center;justify-content:center;z-index:9",onclick:()=>v.remove()},el("img",{src:src(full),alt:"",style:"max-width:100%;max-height:100%"}));document.body.append(v)});
 }
 
-async function shrink(file,max=1600){
+async function shrink(file,max=1280){
  const url=URL.createObjectURL(file),img=new Image();img.src=url;
- try{await img.decode();const k=Math.min(1,max/Math.max(img.width,img.height)),c=el("canvas",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),"image/jpeg",.85))}
+ try{await img.decode();const k=Math.min(1,max/Math.max(img.width,img.height)),c=el("canvas",{width:img.width*k,height:img.height*k});c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),"image/jpeg",.75))}
  finally{URL.revokeObjectURL(url)}
 }
 function drawPhotos(){
@@ -90,8 +113,12 @@ function edit(r){
   return el("label",{},label,input);
  });
  const file=el("input",{type:"file",accept:"image/*",multiple:true,disabled:!assets,onchange:async()=>{
-  const files=[...file.files];file.value="";busy++;$("ok").disabled=true;const mine=photos;let n=0,fail=0;
-  for(const f of files){say("Đang tải ảnh "+(++n)+"/"+files.length);try{const a=await assets.upload(await shrink(f));mine.push(a.id);if(mine===photos)drawPhotos()}catch(e){fail++}}
+  const files=[...file.files];file.value="";busy++;$("ok").disabled=true;const mine=photos,got=[];let next=0,n=0,fail=0;
+  say("Đang tải "+files.length+" ảnh…");
+  const worker=async()=>{while(next<files.length){const k=next++;try{const a=await assets.upload(await shrink(files[k]));got[k]=a.id;mine.push(a.id);if(mine===photos)drawPhotos()}catch(e){fail++}say("Đã xong "+(++n)+"/"+files.length+" ảnh")}};
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  const order=got.filter(id=>mine.includes(id));
+  mine.splice(0,mine.length,...mine.filter(id=>!order.includes(id)),...order);if(mine===photos)drawPhotos();
   busy--;$("ok").disabled=busy>0;say(fail?fail+" ảnh tải lên bị lỗi":"Đã tải ảnh xong");
  }});
  $("form").replaceChildren(el("h1",{textContent:cur?"Sửa phòng":"Thêm phòng"}),...fields,
@@ -144,7 +171,7 @@ const pic=(path,alt)=>{const i=el("img",{alt,loading:"lazy"});i.dataset.p=thumb(
 
 async function putPhoto(path,blob){
  const small=await shrink(blob,400);
- for(const[p,b]of[[path,blob],[thumb(path),small]])check(await bucket().upload(p,b,{contentType:"image/jpeg",upsert:true}));
+ await Promise.all([[path,blob],[thumb(path),small]].map(async([p,b])=>{check(await bucket().upload(p,b,{contentType:"image/jpeg",cacheControl:"31536000",upsert:true}));urls[p]=URL.createObjectURL(b)}));
 }
 db={doc:path=>{const id=path.split("/")[1];return{
  set:async v=>check(await sb.from("rooms").upsert({id,user_id:uid,data:v})),
